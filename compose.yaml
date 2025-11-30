@@ -1,0 +1,93 @@
+# last updated: 2025-11-28
+#  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
+# GOALS
+#  - include MFA extensions in app deployments
+#  - apply nextcloud hardening guidelines
+#    - https://docs.nextcloud.com/server/latest/admin_manual/installation/harden_server.html
+#  - apply nextcloud server tuning guidelines
+#    - https://docs.nextcloud.com/server/latest/admin_manual/installation/server_tuning.html
+#  - apply best practices from nextcloud nginx config
+#    - https://docs.nextcloud.com/server/latest/admin_manual/installation/nginx.html
+#  - apply relevant environment variables for nginx
+#    - https://hub.docker.com/_/nginx#using-environment-variables-in-nginx-configuration-new-in-119
+#  - disable default nginx site
+#  - nginx listen on 80 (?)
+#  - apply relevant environment variables for mariadb
+#    - https://hub.docker.com/_/mariadb#environment-variables
+#  - adopt env files for environment variables 
+#  - move to rootless images?
+#  - move to alpine images?
+#  - adopt swarm configs/secrets as relevant
+
+name: nextcloud
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: always
+    volumes:
+      - db:/var/lib/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD_FILE=/run/secrets/mysql_root_password
+      - MARIADB_AUTO_UPGRADE=1
+    env_file:
+      - ./db/db_access.env
+    secrets:
+      - mysql_root_password
+      - mysql_user
+      - mysql_password
+      - mysql_database
+  
+  app:
+    #image: nextcloud:fpm
+    restart: always
+    volumes:
+      - nextcloud:/var/www/html
+    environment:
+      # more NC ENV Vars: 
+      #  https://github.com/nextcloud/docker/tree/master?tab=readme-ov-file#auto-configuration-via-environment-variables
+      - MYSQL_HOST=db
+      - NEXTCLOUD_ADMIN_USER_FILE=/run/secrets/nextcloud_admin_user
+      - NEXTCLOUD_ADMIN_PASSWORD_FILE=/run/secrets/nextcloud_admin_password
+      - NEXTCLOUD_TRUSTED_DOMAINS=127.0.0.1
+      - NEXTCLOUD_INIT_HTACCESS=1
+    env_file:
+      - ./db/db_access.env
+    secrets:
+      - mysql_user
+      - mysql_password
+      - mysql_database
+      - nextcloud_admin_user
+      - nextcloud_admin_password
+    depends_on:
+      - db
+  
+  web:
+    image: nginx:1.29
+    restart: always
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - ./web/nginx.conf:/etc/nginx/nginx.conf
+      - nextcloud:/var/www/html
+    depends_on:
+      - app
+
+volumes:
+  db:
+  nextcloud:
+
+secrets:
+  mysql_root_password:
+    file: ./secrets/mysql_root_password.txt
+  mysql_user:
+    file: ./secrets/mysql_user.txt
+  mysql_password:
+    file: ./secrets/mysql_password.txt
+  mysql_database:
+    file: ./secrets/mysql_database.txt
+  nextcloud_admin_user:
+    file: ./secrets/nextcloud_admin_user.txt
+  nextcloud_admin_password:
+    file: ./secrets/nextcloud_admin_password.txt
+  
