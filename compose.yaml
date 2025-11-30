@@ -39,7 +39,7 @@ services:
       - mysql_database
   
   app:
-    #image: nextcloud:fpm
+    image: nextcloud:fpm
     restart: always
     volumes:
       - nextcloud:/var/www/html
