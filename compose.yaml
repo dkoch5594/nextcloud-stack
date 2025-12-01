@@ -43,6 +43,7 @@ services:
     restart: always
     volumes:
       - nextcloud:/var/www/html
+      - data:/data
     environment:
       # more NC ENV Vars: 
       #  https://github.com/nextcloud/docker/tree/master?tab=readme-ov-file#auto-configuration-via-environment-variables
@@ -50,7 +51,7 @@ services:
       - NEXTCLOUD_ADMIN_USER_FILE=/run/secrets/nextcloud_admin_user
       - NEXTCLOUD_ADMIN_PASSWORD_FILE=/run/secrets/nextcloud_admin_password
       - NEXTCLOUD_TRUSTED_DOMAINS=127.0.0.1
-      - NEXTCLOUD_INIT_HTACCESS=1
+      - NEXTCLOUD_DATA_DIR=/data
     env_file:
       - ./db/db_access.env
     secrets:
@@ -61,6 +62,12 @@ services:
       - nextcloud_admin_password
     depends_on:
       - db
+    post_start:
+      # set permissions on data directory so www-data can write to it
+      # default NextCloud data directory permissions:
+      # drwxrwx---  4 www-data www-data   4096 Dec  1 13:06 data
+      - command: chown www-data:www-data /data
+      - command: chmod 770 /data
   
   web:
     image: nginx:1.29
@@ -76,6 +83,7 @@ services:
 volumes:
   db:
   nextcloud:
+  data:
 
 secrets:
   mysql_root_password:
