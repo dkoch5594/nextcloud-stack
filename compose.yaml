@@ -4,6 +4,7 @@
 #  - include MFA extensions in app deployments
 #  - apply nextcloud hardening guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/harden_server.html
+#  - ephemeral nextcloud/install volume?
 #  - apply nextcloud server tuning guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/server_tuning.html
 #  - apply best practices from nextcloud nginx config
@@ -42,7 +43,7 @@ services:
     image: nextcloud:fpm
     restart: always
     volumes:
-      - nextcloud:/var/www/html
+      # only user data is persistent
       - data:/data
     environment:
       # more NC ENV Vars: 
@@ -82,7 +83,6 @@ services:
 
 volumes:
   db:
-  nextcloud:
   data:
 
 secrets:
