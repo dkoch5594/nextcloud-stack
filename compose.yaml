@@ -45,6 +45,7 @@ services:
     volumes:
       - data:/data
       - html:/var/www/html
+      - ./app/post-installation:/docker-entrypoint-hooks.d/post-installation
     environment:
       # more NC ENV Vars: 
       #  https://github.com/nextcloud/docker/tree/master?tab=readme-ov-file#auto-configuration-via-environment-variables
@@ -71,7 +72,7 @@ services:
       - command: chmod 770 /data
   
   web:
-    image: nginx:1.29
+    image: nginx:1.29.4-alpine-slim
     restart: always
     ports:
       - 127.0.0.1:8080:8080
