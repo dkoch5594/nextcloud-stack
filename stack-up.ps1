@@ -2,10 +2,10 @@ $ErrorActionPreference = "Stop"
 
 Write-Host "Deploying Nextcloud stack" -ForegroundColor Cyan
 
-# Pull the Nextcloud image (defined in your compose.yaml)
-docker compose pull app
+# Pull fresh images (defined in your compose.yaml)
+docker compose pull
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "Failed to pull Nextcloud image"
+    Write-Error "Failed pulling remote images"
     exit 1
 }
 
