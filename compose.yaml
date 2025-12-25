@@ -1,7 +1,6 @@
 # last updated: 2025-11-28
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
-#  - include MFA extensions in app deployments
 #  - apply nextcloud hardening guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/harden_server.html
 #  - ephemeral nextcloud/install volume?
@@ -62,6 +61,7 @@ services:
       - mysql_database
       - nextcloud_admin_user
       - nextcloud_admin_password
+      - system_secret
     depends_on:
       - db
     post_start:
@@ -100,4 +100,6 @@ secrets:
     file: ./secrets/nextcloud_admin_user.txt
   nextcloud_admin_password:
     file: ./secrets/nextcloud_admin_password.txt
+  system_secret:
+    file: ./secrets/system_secret.txt
   
