@@ -8,11 +8,6 @@
 #   - The Login is already being used
 # Also, removing this user eliminates some issues with storing a password as a secret
 
-user_count=$(php occ user:list | wc -l)
-
-if [ $user_count -gt 1 ]; then
-    echo "Multiple users found. Removing install ghost."
-    php occ user:delete $NEXTCLOUD_ADMIN_USER
-else
-    echo "One user found. Add a permanent admin, then manually delete install ghost."
-fi
+alias echo="echo [$(basename -s .sh $0)] "
+echo Removing the install ghost
+php occ user:delete $NEXTCLOUD_ADMIN_USER
