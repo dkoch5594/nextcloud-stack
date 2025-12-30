@@ -1,9 +1,9 @@
 # last updated: 2025-11-28
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
+#  - rename map_asset_immutable OR break out OR use nginx docker variables to use dynamic upstream
 #  - apply nextcloud hardening guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/harden_server.html
-#  - ephemeral nextcloud/install volume?
 #  - apply nextcloud server tuning guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/server_tuning.html
 #  - apply best practices from nextcloud nginx config
@@ -51,8 +51,11 @@ services:
       - MYSQL_HOST=db
       - NEXTCLOUD_ADMIN_USER_FILE=/run/secrets/nextcloud_admin_user
       - NEXTCLOUD_ADMIN_PASSWORD_FILE=/run/secrets/nextcloud_admin_password
-      - NEXTCLOUD_TRUSTED_DOMAINS=127.0.0.1
       - NEXTCLOUD_DATA_DIR=/data
+      - NEXTCLOUD_TRUSTED_DOMAINS=${SERVER_NAME}
+      - VIRTUAL_PORT=9000
+      - VIRTUAL_PROTO=fastcgi
+      - VIRTUAL_HOST=${SERVER_NAME}
     env_file:
       - ./db/db_access.env
     secrets:
@@ -73,19 +76,47 @@ services:
   
   web:
     image: nginx:1.29.4-alpine-slim
+    container_name: web
     restart: always
     ports:
-      - 127.0.0.1:8080:8080
+      - 127.0.0.1:80:80
     volumes:
-      - ./web/nginx.conf:/etc/nginx/nginx.conf
+      #- ./web/nginx.conf:/etc/nginx/nginx.conf
       - html:/var/www/html:ro
+      - nginx_conf:/etc/nginx/conf.d:ro
+      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}
+      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override
+      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf
+      #- network_internal.conf:/etc/nginx/network_internal.conf:ro
     depends_on:
       - app
+  
+  # source: https://github.com/nginx-proxy/nginx-proxy/blob/main/docker-compose-separate-containers.yml
+  dockergen:
+    image: nginxproxy/docker-gen
+    command: -notify-sighup web -watch /etc/docker-gen/templates/nginx.tmpl /etc/nginx/conf.d/default.conf
+    # the name "web" passed to the "-notify-sighup" flag must exactly match the container name used for the nginx container above.
+    environment:
+      # nginx-proxy environment variable (HTTP_PORT etc.) must be set on the docker-gen container (not the nginx container)  
+      # https://github.com/nginx-proxy/nginx-proxy/blob/main/docs/README.md#configuration-summary
+      - HTTP_PORT=80
+      - HTTPS_PORT=443
+      #-DEFAULT_HOST=TBD
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - ./dockergen/nginx.tmpl:/etc/docker-gen/templates/nginx.tmpl
+      - nginx_conf:/etc/nginx/conf.d
+      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}
+      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override
+      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf
+    depends_on:
+      - web
 
 volumes:
   db:
   data:
   html:
+  nginx_conf:
 
 secrets:
   mysql_root_password:
