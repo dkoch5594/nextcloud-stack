@@ -1,3 +1,7 @@
+param(
+    [switch]$NoPull
+)
+
 $ErrorActionPreference = "Stop"
 
 # source: https://github.com/nextcloud/server/blob/master/lib/private/Security/SecureRandom.php
@@ -60,11 +64,16 @@ if (-not (Test-Path $secretPath)) {
 
 Write-Host "Deploying Nextcloud stack" -ForegroundColor Cyan
 
-# Pull fresh images (defined in your compose.yaml)
-docker compose pull
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Failed pulling remote images"
-    exit 1
+# Pull the Nextcloud image only if -NoPull is not passed
+if (-not $NoPull) {
+    Write-Host "Pulling images..." -ForegroundColor Yellow
+    docker compose pull
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Failed to pull images"
+        exit 1
+    }
+} else {
+    Write-Host "Skipping image pull" -ForegroundColor Yellow
 }
 
 # Bring the stack up
