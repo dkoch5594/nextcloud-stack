@@ -1,7 +1,8 @@
 # last updated: 2025-11-28
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
-#  - rename map_asset_immutable OR break out OR use nginx docker variables to use dynamic upstream
+#  - isolate dockergen from nginx
+#  - adopt nginxproxy acme helper
 #  - apply nextcloud hardening guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/harden_server.html
 #  - apply nextcloud server tuning guidelines
@@ -82,11 +83,11 @@ services:
       - 127.0.0.1:80:80
     volumes:
       - html:/var/www/html:ro
-      - nginx_conf:/etc/nginx/conf.d:ro
-      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}
-      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override
-      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf
-      #- network_internal.conf:/etc/nginx/network_internal.conf:ro
+      - nginx_conf:/etc/nginx/conf.d
+      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf:ro
+      - ./dockergen/predictable_upstream.conf:/etc/nginx/conf.d/predictable_upstream.conf:ro
+      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}:ro
+      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override:ro
     depends_on:
       - app
   
@@ -105,9 +106,10 @@ services:
       - /var/run/docker.sock:/tmp/docker.sock:ro
       - ./dockergen/nginx.tmpl:/etc/docker-gen/templates/nginx.tmpl
       - nginx_conf:/etc/nginx/conf.d
-      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}
-      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override
-      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf
+      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf:ro
+      - ./dockergen/predictable_upstream.conf:/etc/nginx/conf.d/predictable_upstream.conf:ro
+      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}:ro
+      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override:ro
     depends_on:
       - web
 
