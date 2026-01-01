@@ -1,7 +1,6 @@
 # last updated: 2025-11-28
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
-#  - isolate dockergen from nginx
 #  - adopt nginxproxy acme helper
 #  - apply nextcloud hardening guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/harden_server.html
@@ -38,6 +37,8 @@ services:
       - mysql_user
       - mysql_password
       - mysql_database
+    networks:
+      - backend
   
   app:
     image: nextcloud:32.0.3-fpm-alpine
@@ -74,6 +75,9 @@ services:
       # drwxrwx---  4 www-data www-data   4096 Dec  1 13:06 data
       - command: chown www-data:www-data /data
       - command: chmod 770 /data
+    networks:
+      - frontend
+      - backend
   
   web:
     image: nginx:1.29.4-alpine-slim
@@ -90,6 +94,11 @@ services:
       - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override:ro
     depends_on:
       - app
+    labels:
+      - "com.github.nginx-proxy.nginx-proxy.nginx"
+    networks:
+      - default
+      - frontend
   
   # source: https://github.com/nginx-proxy/nginx-proxy/blob/main/docker-compose-separate-containers.yml
   dockergen:
@@ -112,6 +121,8 @@ services:
       - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override:ro
     depends_on:
       - web
+    networks:
+      - config
 
 volumes:
   db:
@@ -135,3 +146,10 @@ secrets:
   system_secret:
     file: ./secrets/system_secret.txt
   
+networks:
+  frontend:
+    internal: true
+  backend:
+    internal: true
+  config:
+    internal: true
