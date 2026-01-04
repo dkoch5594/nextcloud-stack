@@ -1,9 +1,6 @@
-# last updated: 2025-11-28
+# last updated: 2026-01-01
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
-#  - adopt nginxproxy acme helper
-#  - apply nextcloud hardening guidelines
-#    - https://docs.nextcloud.com/server/latest/admin_manual/installation/harden_server.html
 #  - apply nextcloud server tuning guidelines
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/server_tuning.html
 #  - apply best practices from nextcloud nginx config
@@ -11,10 +8,8 @@
 #  - apply relevant environment variables for nginx
 #    - https://hub.docker.com/_/nginx#using-environment-variables-in-nginx-configuration-new-in-119
 #  - disable default nginx site
-#  - nginx listen on 80 (?)
 #  - apply relevant environment variables for mariadb
 #    - https://hub.docker.com/_/mariadb#environment-variables
-#  - adopt env files for environment variables 
 #  - move to rootless images?
 #  - move to alpine images?
 #  - adopt swarm configs/secrets as relevant
@@ -44,9 +39,9 @@ services:
     image: nextcloud:32.0.3-fpm-alpine
     restart: always
     volumes:
+      - ./app/post-installation:/docker-entrypoint-hooks.d/post-installation
       - data:/data
       - html:/var/www/html
-      - ./app/post-installation:/docker-entrypoint-hooks.d/post-installation
     environment:
       # more NC ENV Vars: 
       #  https://github.com/nextcloud/docker/tree/master?tab=readme-ov-file#auto-configuration-via-environment-variables
@@ -54,11 +49,8 @@ services:
       - NEXTCLOUD_ADMIN_USER_FILE=/run/secrets/nextcloud_admin_user
       - NEXTCLOUD_ADMIN_PASSWORD_FILE=/run/secrets/nextcloud_admin_password
       - NEXTCLOUD_DATA_DIR=/data
-      - NEXTCLOUD_TRUSTED_DOMAINS=${SERVER_NAME}
-      - VIRTUAL_PORT=9000
-      - VIRTUAL_PROTO=fastcgi
-      - VIRTUAL_HOST=${SERVER_NAME}
     env_file:
+      - ./app/app.env
       - ./db/db_access.env
     secrets:
       - mysql_user
@@ -84,51 +76,19 @@ services:
     container_name: web
     restart: always
     ports:
-      - 127.0.0.1:80:80
+      - 80:80
     volumes:
       - html:/var/www/html:ro
-      - nginx_conf:/etc/nginx/conf.d
-      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf:ro
-      - ./dockergen/predictable_upstream.conf:/etc/nginx/conf.d/predictable_upstream.conf:ro
-      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}:ro
-      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override:ro
+      - ./web/nginx.conf:/etc/nginx/nginx.conf
     depends_on:
       - app
-    labels:
-      - "com.github.nginx-proxy.nginx-proxy.nginx"
     networks:
-      - default
       - frontend
-  
-  # source: https://github.com/nginx-proxy/nginx-proxy/blob/main/docker-compose-separate-containers.yml
-  dockergen:
-    image: nginxproxy/docker-gen
-    command: -notify-sighup web -watch /etc/docker-gen/templates/nginx.tmpl /etc/nginx/conf.d/default.conf
-    # the name "web" passed to the "-notify-sighup" flag must exactly match the container name used for the nginx container above.
-    environment:
-      # nginx-proxy environment variable (HTTP_PORT etc.) must be set on the docker-gen container (not the nginx container)  
-      # https://github.com/nginx-proxy/nginx-proxy/blob/main/docs/README.md#configuration-summary
-      - HTTP_PORT=80
-      - HTTPS_PORT=443
-      #-DEFAULT_HOST=TBD
-    volumes:
-      - /var/run/docker.sock:/tmp/docker.sock:ro
-      - ./dockergen/nginx.tmpl:/etc/docker-gen/templates/nginx.tmpl
-      - nginx_conf:/etc/nginx/conf.d
-      - ./dockergen/map_asset_immutable.conf:/etc/nginx/conf.d/map_asset_immutable.conf:ro
-      - ./dockergen/predictable_upstream.conf:/etc/nginx/conf.d/predictable_upstream.conf:ro
-      - ./dockergen/vhost.conf:/etc/nginx/vhost.d/${SERVER_NAME}:ro
-      - ./dockergen/vhost_location_override.conf:/etc/nginx/vhost.d/${SERVER_NAME}_location_override:ro
-    depends_on:
-      - web
-    networks:
-      - config
 
 volumes:
   db:
   data:
   html:
-  nginx_conf:
 
 secrets:
   mysql_root_password:
@@ -148,8 +108,5 @@ secrets:
   
 networks:
   frontend:
-    internal: true
   backend:
-    internal: true
-  config:
     internal: true
