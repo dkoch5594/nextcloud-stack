@@ -1,20 +1,9 @@
 #!/bin/sh
+alias echo="echo [$(basename -s .sh $0)] "
 
 # Applies config.php:secret value from docker secret
 # Enables the default twofactor_totp app
 # Enforces all users to use it
-alias echo="echo [$(basename -s .sh $0)] "
-
-# twofactor_* apps use system secret
-# this is regenerated every time we install
-# so manage it via docker secrets instead
-# stack-up.* should create this if it doesn't exist
-echo Applying system secret
-# by default, occ will echo the key:value set, which exposes the secret,
-#  so redirect everything to /dev/null...
-php occ config:system:set secret --value=$(cat /run/secrets/system_secret) &> /dev/null
-# and do our own confirmation
-echo Successfully applied system secret
 
 echo Enabling twofactor_totp
 php occ app:enable twofactor_totp

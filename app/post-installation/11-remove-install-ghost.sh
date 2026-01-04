@@ -1,4 +1,5 @@
 #!/bin/sh
+alias echo="echo [$(basename -s .sh $0)] "
 
 # Removes the NEXTCLOUD_ADMIN_USER defined in compose.yaml
 # NextCloud attempts to create this user on every install, and fails if the user exists
@@ -8,6 +9,5 @@
 #   - The Login is already being used
 # Also, removing this user eliminates some issues with storing a password as a secret
 
-alias echo="echo [$(basename -s .sh $0)] "
 echo Removing the install ghost
 php occ user:delete $NEXTCLOUD_ADMIN_USER
