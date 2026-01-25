@@ -15,9 +15,32 @@ php occ config:system:set secret --value=$(cat /run/secrets/system_secret) &> /d
 # and do our own confirmation
 echo Successfully applied system secret
 
+# set default phone region
+echo Setting default phone region
+php occ config:system:set default_phone_region --value US
+
+# set overwrite.cli.url if the environment variable is valid
+# this is only necessary in dev/test to help NC self tests complete
+if [[ -n "${OVERWRITE_CLI_URL:-}" ]]
+then
+    echo Setting overwrite.cli.url
+    php occ config:system:set overwrite.cli.url --value $OVERWRITE_CLI_URL
+fi
+
 # Set a maintenance window for reasons
 #  https://docs.nextcloud.com/server/32/admin_manual/configuration_server/background_jobs_configuration.html#parameters
 # Currently set to 0230 IST == 2100 UTC
 # TODO: find a way to change this without a code commit
 echo Setting the maintenance window
 php occ config:system:set maintenance_window_start --type=integer --value=21
+
+# perform expensive repairs
+#  https://docs.nextcloud.com/server/20/admin_manual/configuration_server/occ_command.html#maintenance-commands
+# for example: mimetype migrations
+echo Performing outstanding repairs
+php occ maintenance:repair --include-expensive
+
+# add missing indices
+echo Adding missing indices
+php occ db:add-missing-indices
+
