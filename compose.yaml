@@ -1,8 +1,6 @@
 # last updated: 2026-01-25
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
-#  - apply nextcloud server tuning guidelines
-#    - https://docs.nextcloud.com/server/latest/admin_manual/installation/server_tuning.html
 #  - apply best practices from nextcloud nginx config
 #    - https://docs.nextcloud.com/server/latest/admin_manual/installation/nginx.html
 #  - apply relevant environment variables for nginx
@@ -38,6 +36,7 @@ services:
     volumes:
       - ./app/post-installation:/docker-entrypoint-hooks.d/post-installation:ro
       - ./app/php-fpm.conf:/usr/local/etc/php-fpm.d/nextcloud.conf:ro
+      - ./app/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
       - data:/data
       - html:/var/www/html
     environment:
