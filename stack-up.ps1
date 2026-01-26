@@ -1,5 +1,6 @@
 param(
-    [switch]$NoPull
+    [switch]$NoPull,
+    [switch]$follow
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,11 +41,6 @@ function New-RandomString {
 }
 
 # config.php:secret must be static across stack runs
-# if the docker secret source does not exist, create it,
-#  then generate 48 random characters using New-RandomString above,
-#  and save it in the file
-# the enable-twofactor post-installation hook scrip will apply this value
-#  as config.php:secret before doing any other configuration
 $secretPath = ".\secrets\system_secret.txt"
 
 # Ensure secrets directory exists
@@ -64,7 +60,7 @@ if (-not (Test-Path $secretPath)) {
 
 Write-Host "Deploying Nextcloud stack" -ForegroundColor Cyan
 
-# Pull the Nextcloud image only if -NoPull is not passed
+# Pull images unless -NoPull is passed
 if (-not $NoPull) {
     Write-Host "Pulling images..." -ForegroundColor Yellow
     docker compose pull
@@ -84,3 +80,9 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Nextcloud stack deployed successfully." -ForegroundColor Green
+
+# Follow app logs if requested
+if ($follow) {
+    Write-Host "Following app logs (Ctrl+C to stop)..." -ForegroundColor Cyan
+    docker compose logs app -f
+}
