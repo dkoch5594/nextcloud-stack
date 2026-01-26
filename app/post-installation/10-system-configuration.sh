@@ -25,6 +25,8 @@ if [[ -n "${OVERWRITE_CLI_URL:-}" ]]
 then
     echo Setting overwrite.cli.url
     php occ config:system:set overwrite.cli.url --value $OVERWRITE_CLI_URL
+else
+    echo No overwrite.cli.url found
 fi
 
 # Set a maintenance window for reasons
@@ -32,7 +34,13 @@ fi
 # Currently set to 0230 IST == 2100 UTC
 # TODO: find a way to change this without a code commit
 echo Setting the maintenance window
-php occ config:system:set maintenance_window_start --type=integer --value=21
+if [[ -n "${MAINT_WIND_START_UTC:-}" ]]
+then
+    php occ config:system:set maintenance_window_start --type=integer --value=$MAINT_WIND_START_UTC
+else
+    # 0800 UTC is 0300 EST
+    php occ config:system:set maintenance_window_start --type=integer --value=8
+fi
 
 # perform expensive repairs
 #  https://docs.nextcloud.com/server/20/admin_manual/configuration_server/occ_command.html#maintenance-commands
