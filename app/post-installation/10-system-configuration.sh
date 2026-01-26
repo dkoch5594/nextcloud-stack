@@ -31,8 +31,6 @@ fi
 
 # Set a maintenance window for reasons
 #  https://docs.nextcloud.com/server/32/admin_manual/configuration_server/background_jobs_configuration.html#parameters
-# Currently set to 0230 IST == 2100 UTC
-# TODO: find a way to change this without a code commit
 echo Setting the maintenance window
 if [[ -n "${MAINT_WIND_START_UTC:-}" ]]
 then
