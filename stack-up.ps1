@@ -1,88 +1,118 @@
 param(
     [switch]$NoPull,
-    [switch]$follow
+    [switch]$Follow
 )
 
 $ErrorActionPreference = "Stop"
 
-# source: https://github.com/nextcloud/server/blob/master/lib/private/Security/SecureRandom.php
-# used to create the config.php:secret
-function New-RandomString {
-    param(
-        [Parameter(Mandatory)]
-        [int]$Length,
+$StackName   = "nextcloud"
+$ComposeFile = "docker-compose.yml"
+$SecretName  = "system_secret"
 
-        [string]$Characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-    )
+Write-Host "Deploying Nextcloud stack (Swarm mode)" -ForegroundColor Cyan
+Write-Host "Stack name: $StackName" -ForegroundColor Gray
 
-    if ($Length -le 0) {
-        throw [System.ArgumentOutOfRangeException]::new(
-            "Length",
-            "Invalid length specified: $Length must be bigger than 0"
+# ------------------------------------------------------------
+# Ensure managed Docker secret exists
+# ------------------------------------------------------------
+
+$secretExists = docker secret ls --format "{{.Name}}" |
+    Where-Object { $_ -eq $SecretName }
+
+if (-not $secretExists) {
+    Write-Host "Creating Docker secret '$SecretName'" -ForegroundColor Yellow
+
+    function New-RandomString {
+        param(
+            [int]$Length,
+            [string]$Characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
         )
+
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        $bytes = New-Object byte[] 4
+        $sb = New-Object System.Text.StringBuilder
+
+        for ($i = 0; $i -lt $Length; $i++) {
+            $rng.GetBytes($bytes)
+            $index = [BitConverter]::ToUInt32($bytes, 0) % $Characters.Length
+            [void]$sb.Append($Characters[$index])
+        }
+
+        $rng.Dispose()
+        return $sb.ToString()
     }
 
-    $maxCharIndex = $Characters.Length - 1
-    $randomString = New-Object System.Text.StringBuilder
+    $secretValue = New-RandomString -Length 48
+    $secretValue | docker secret create $SecretName -
 
-    # Use cryptographically secure RNG (equivalent to PHP random_int)
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $buffer = New-Object byte[] 4
-
-    while ($Length -gt 0) {
-        $rng.GetBytes($buffer)
-        $randomNumber = [BitConverter]::ToUInt32($buffer, 0) % ($maxCharIndex + 1)
-        [void]$randomString.Append($Characters[$randomNumber])
-        $Length--
-    }
-
-    $rng.Dispose()
-    return $randomString.ToString()
-}
-
-# config.php:secret must be static across stack runs
-$secretPath = ".\secrets\system_secret.txt"
-
-# Ensure secrets directory exists
-$secretsDir = Split-Path $secretPath -Parent
-if (-not (Test-Path $secretsDir)) {
-    New-Item -ItemType Directory -Path $secretsDir | Out-Null
-}
-
-# Create secret only if it does not exist
-if (-not (Test-Path $secretPath)) {
-    $secret = New-RandomString -Length 48
-    Set-Content -Path $secretPath -Value $secret -NoNewline
-    Write-Host "System secret created" -ForegroundColor Green
-} else {
-    Write-Host "System secret already exists" -ForegroundColor Gray
-}
-
-Write-Host "Deploying Nextcloud stack" -ForegroundColor Cyan
-
-# Pull images unless -NoPull is passed
-if (-not $NoPull) {
-    Write-Host "Pulling images..." -ForegroundColor Yellow
-    docker compose pull
     if ($LASTEXITCODE -ne 0) {
-        Write-Error "Failed to pull images"
+        Write-Error "Failed to create Docker secret '$SecretName'"
         exit 1
     }
-} else {
-    Write-Host "Skipping image pull" -ForegroundColor Yellow
+
+    Write-Host "Secret '$SecretName' created." -ForegroundColor Green
+}
+else {
+    Write-Host "Secret '$SecretName' already exists." -ForegroundColor Gray
 }
 
-# Bring the stack up
-docker compose up -d
+# ------------------------------------------------------------
+# Pull images (re-pull unless -NoPull)
+# ------------------------------------------------------------
+
+if (-not $NoPull) {
+    # Pull/update all unique images used in the Compose stack
+    Write-Host "Pulling/updating all unique images from registry..." -ForegroundColor Yellow
+
+    try {
+        $configJson = docker compose -f $ComposeFile config --format json | ConvertFrom-Json
+    } catch {
+        Write-Error "Failed to parse docker compose config as JSON. Ensure your Docker Compose is v2.17+."
+        exit 1
+    }
+
+    $images = $configJson.services | ForEach-Object { $_.Value.image } | Sort-Object -Unique
+
+    foreach ($img in $images) {
+        Write-Host "Pulling $img..." -ForegroundColor Gray
+        docker pull $img
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Failed to pull image: $img"
+            exit 1
+        }
+    }
+
+} else {
+    Write-Host "-NoPull passed → using local images (missing images will be pulled automatically by stack deploy)" -ForegroundColor Cyan
+}
+
+# ------------------------------------------------------------
+# Deploy stack
+# ------------------------------------------------------------
+
+# Determine image resolution behavior
+$imageResolution = if ($NoPull) { "never" } else { "always" }
+
+Write-Host "Deploying stack '$StackName' with image resolution: $imageResolution" -ForegroundColor Cyan
+
+docker stack deploy `
+    --compose-file $ComposeFile `
+    --resolve-image $imageResolution `
+    --detach=true `
+    $StackName
+
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "Compose up failed"
+    Write-Error "Stack deployment failed"
     exit 1
 }
 
 Write-Host "Nextcloud stack deployed successfully." -ForegroundColor Green
 
-# Follow app logs if requested
-if ($follow) {
-    Write-Host "Following app logs (Ctrl+C to stop)..." -ForegroundColor Cyan
-    docker compose logs app -f
+# ------------------------------------------------------------
+# Optional log follow
+# ------------------------------------------------------------
+
+if ($Follow) {
+    Write-Host "Following app service logs (Ctrl+C to stop)..." -ForegroundColor Cyan
+    docker service logs "${StackName}_app" -f
 }

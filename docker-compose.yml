@@ -1,20 +1,12 @@
-# last updated: 2026-01-25
+# last updated: 2026-01-31
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
-#  - apply best practices from nextcloud nginx config
-#    - https://docs.nextcloud.com/server/latest/admin_manual/installation/nginx.html
-#  - apply relevant environment variables for nginx
-#    - https://hub.docker.com/_/nginx#using-environment-variables-in-nginx-configuration-new-in-119
-#  - apply relevant environment variables for mariadb
-#    - https://hub.docker.com/_/mariadb#environment-variables
 #  - adopt swarm configs/secrets as relevant
-
-name: nextcloud
+#  - adopt S3 primary storage?
 
 services:
   db:
     image: mariadb:11.4
-    restart: always
     volumes:
       - db:/var/lib/mysql
     environment:
@@ -32,8 +24,10 @@ services:
   
   app:
     image: nextcloud:32.0.3-fpm-alpine
-    restart: always
+    entrypoint: ["/custom-entrypoint.sh"]
+    command: ["php-fpm"]
     volumes:
+      - ./app/entrypoint.sh:/custom-entrypoint.sh:ro
       - ./app/post-installation:/docker-entrypoint-hooks.d/post-installation:ro
       - ./app/php-fpm.conf:/usr/local/etc/php-fpm.d/nextcloud.conf:ro
       - ./app/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
@@ -60,20 +54,12 @@ services:
     depends_on:
       - db
       - redis
-    post_start:
-      # set permissions on data directory so www-data can write to it
-      # hook scripts run as www-data, so we can't do this there
-      # default NextCloud data directory permissions:
-      # drwxrwx---  4 www-data www-data   4096 Dec  1 13:06 data
-      - command: chown www-data:www-data /data
-      - command: chmod 770 /data
     networks:
       - frontend
       - backend
   
   web:
     image: nginx:1.29.4-alpine-slim
-    restart: always
     ports:
       - 80:80
     volumes:
@@ -88,7 +74,6 @@ services:
   
   cron:
     image: nextcloud:32.0.3-fpm-alpine
-    restart: always
     entrypoint: [ "/usr/sbin/crond", "-f", "-l", "2" ]
     volumes:
       - html:/var/www/html
@@ -102,7 +87,6 @@ services:
 
   redis:
     image: redis:8.4.0-alpine
-    restart: always
     networks:
       - backend
 

@@ -1,48 +1,78 @@
 $ErrorActionPreference = "Stop"
 
-Write-Host "Tearing down Nextcloud stack" -ForegroundColor Cyan
+$StackName   = "nextcloud"
+$VolumeName  = "nextcloud_html"   # must match docker-compose.yml
+$TimeoutSec  = 30
 
-# Attempt to get project name dynamically from docker compose
-try {
-    $projectName = (docker compose ls --format json | ConvertFrom-Json |
-        Where-Object { $_.Name } |
-        Select-Object -First 1).Name
-} catch {
-    $projectName = $null
-}
+Write-Host "Tearing down Nextcloud stack (Swarm mode)" -ForegroundColor Cyan
+Write-Host "Target stack: $StackName" -ForegroundColor Gray
+Write-Host "Target volume: $VolumeName" -ForegroundColor Gray
 
-# Fallback to folder name if docker compose ls fails or returns null
-if (-not $projectName) {
-    $projectName = (Split-Path -Leaf (Get-Location)).ToLower()
-    Write-Host "Falling back to folder name as project name: $projectName" -ForegroundColor Gray
-} else {
-    # Docker sometimes returns uppercase names; normalize to lowercase
-    $projectName = $projectName.ToLower()
-    Write-Host "Detected Compose project name: $projectName" -ForegroundColor Gray
-}
+# ---- Remove stack ----
 
-$volumeName = "${projectName}_html"
-Write-Host "Target volume to remove: $volumeName" -ForegroundColor Yellow
-
-# Bring the stack down (do NOT use -v)
-docker compose down
+docker stack rm $StackName
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "Compose down failed"
+    Write-Error "Failed to remove stack '$StackName'"
     exit 1
 }
 
-# Check if the volume exists
-$volumeExists = docker volume ls --format "{{.Name}}" | Where-Object { $_ -eq $volumeName }
+Write-Host "Stack removal initiated. Waiting for containers to release volume '$VolumeName'..." -ForegroundColor Yellow
+
+# ---- Wait for volume to be released ----
+
+$startTime = Get-Date
+$volumeReleased = $false
+
+while ((Get-Date) - $startTime -lt [TimeSpan]::FromSeconds($TimeoutSec)) {
+
+    $containersUsingVolume = @()
+
+    foreach ($id in (docker ps -a --format "{{.ID}}")) {
+
+        # Inspect container safely (it may disappear mid-loop)
+        $mounts = docker inspect $id --format '{{json .Mounts}}' 2>$null
+
+        if ($LASTEXITCODE -ne 0 -or -not $mounts) {
+            continue
+        }
+
+        if ($mounts -match '"Name":"' + [regex]::Escape($VolumeName) + '"') {
+            $containersUsingVolume += $id
+        }
+    }
+
+    if ($containersUsingVolume.Count -eq 0) {
+        $volumeReleased = $true
+        break
+    }
+    $elapsed  = (Get-Date) - $startTime
+    $timeLeft = [Math]::Max(0, $TimeoutSec - [int]$elapsed.TotalSeconds)
+
+    Write-Host "Waiting $timeLeft seconds for $($containersUsingVolume.Count) container(s) to release volume..." -ForegroundColor Gray
+    Start-Sleep -Seconds 1
+}
+
+# ---- Remove volume ----
+
+if (-not $volumeReleased) {
+    Write-Error "Volume '$VolumeName' is still in use after $TimeoutSec seconds"
+    exit 1
+}
+
+$volumeExists = docker volume ls --format "{{.Name}}" |
+    Where-Object { $_ -eq $VolumeName }
 
 if ($volumeExists) {
-    docker volume rm $volumeName
+    Write-Host "Removing volume: $VolumeName" -ForegroundColor Yellow
+    docker volume rm $VolumeName
     if ($LASTEXITCODE -ne 0) {
-        Write-Error "Failed to remove volume $volumeName"
+        Write-Error "Failed to remove volume '$VolumeName'"
         exit 1
     }
-    Write-Host "Volume $volumeName removed successfully." -ForegroundColor Green
-} else {
-    Write-Host "Volume $volumeName does not exist, skipping removal." -ForegroundColor Gray
+    Write-Host "Volume '$VolumeName' removed successfully." -ForegroundColor Green
+}
+else {
+    Write-Host "Volume '$VolumeName' does not exist, skipping removal." -ForegroundColor Gray
 }
 
 Write-Host "Nextcloud stack teardown complete." -ForegroundColor Green
