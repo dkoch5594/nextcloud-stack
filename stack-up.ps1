@@ -1,118 +1,149 @@
 param(
     [switch]$NoPull,
-    [switch]$Follow
+    [switch]$follow,
+    [switch]$Debug
 )
 
 $ErrorActionPreference = "Stop"
 
-$StackName   = "nextcloud"
-$ComposeFile = "docker-compose.yml"
-$SecretName  = "system_secret"
+# ---- Helper: generate cryptographically secure random strings ----
+# source: https://github.com/nextcloud/server/blob/master/lib/private/Security/SecureRandom.php
+function New-RandomString {
+    param(
+        [Parameter(Mandatory)]
+        [int]$Length,
 
-Write-Host "Deploying Nextcloud stack (Swarm mode)" -ForegroundColor Cyan
-Write-Host "Stack name: $StackName" -ForegroundColor Gray
+        [string]$Characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    )
 
-# ------------------------------------------------------------
-# Ensure managed Docker secret exists
-# ------------------------------------------------------------
-
-$secretExists = docker secret ls --format "{{.Name}}" |
-    Where-Object { $_ -eq $SecretName }
-
-if (-not $secretExists) {
-    Write-Host "Creating Docker secret '$SecretName'" -ForegroundColor Yellow
-
-    function New-RandomString {
-        param(
-            [int]$Length,
-            [string]$Characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    if ($Length -le 0) {
+        throw [System.ArgumentOutOfRangeException]::new(
+            "Length",
+            "Invalid length specified: $Length must be bigger than 0"
         )
+    }
 
-        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-        $bytes = New-Object byte[] 4
-        $sb = New-Object System.Text.StringBuilder
+    $maxCharIndex = $Characters.Length - 1
+    $randomString = New-Object System.Text.StringBuilder
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $buffer = New-Object byte[] 4
 
-        for ($i = 0; $i -lt $Length; $i++) {
-            $rng.GetBytes($bytes)
-            $index = [BitConverter]::ToUInt32($bytes, 0) % $Characters.Length
-            [void]$sb.Append($Characters[$index])
+    while ($Length -gt 0) {
+        $rng.GetBytes($buffer)
+        $randomNumber = [BitConverter]::ToUInt32($buffer, 0) % ($maxCharIndex + 1)
+        [void]$randomString.Append($Characters[$randomNumber])
+        $Length--
+    }
+
+    $rng.Dispose()
+    return $randomString.ToString()
+}
+
+# ---- Secret definitions ----
+# system_secret CharSet taken from SecureRandom.php
+# NextCloud Error: Only the following characters are allowed in an Login: "a-z", "A-Z", "0-9", spaces and "_.@-'"
+# >> prevent non-printing characters at the end of secrets (\r, \n)
+# MariaDB Error: You cannot use dots in the database name MySQL/MariaDB
+$secretsToCreate = @(
+    @{ Name = "nextcloud_mysql_root_password";  Length = 20; CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
+    @{ Name = "nextcloud_mysql_user";           Length = 10;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
+    @{ Name = "nextcloud_mysql_password";       Length = 20; CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
+    @{ Name = "nextcloud_mysql_database";       Length = 10;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
+    # ^^^ clear ^^^
+    @{ Name = "nextcloud_admin_user";           Length = 10;  CharSet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.@-' },
+    # vvv clear vvv
+    @{ Name = "nextcloud_admin_password";       Length = 20;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
+    @{ Name = "nextcloud_system_secret";        Length = 48;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' }
+)
+
+# ---- Create Docker secrets if they don't exist ----
+$createdSecrets = @{}
+
+foreach ($secret in $secretsToCreate) {
+    $name = $secret.Name
+    $existing = docker secret ls --format "{{.Name}}" | Where-Object { $_ -eq $name }
+
+    if (-not $existing) {
+        # Generate value in memory only with the appropriate character set
+        $value = New-RandomString -Length $secret.Length -Characters $secret.CharSet
+
+        # Create docker secret using ProcessStartInfo to avoid shell/newline issues
+        # Powershell pipelines don't pass bytes, so docker can't read secret values from one
+        # cmd /c echo ... fails due to input parsing reason?
+        # so we're writing c# code instead 🤦
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = "docker"
+        $psi.Arguments = "secret create $name -"
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardError = $true
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+
+        $process = [System.Diagnostics.Process]::Start($psi)
+
+        # Write the secret value exactly as-is (no newline)
+        $process.StandardInput.Write($value)
+        $process.StandardInput.Close()
+
+        $process.WaitForExit()
+
+        if ($process.ExitCode -ne 0) {
+            $err = $process.StandardError.ReadToEnd()
+            Write-Error "Failed to create secret $name. Docker error: $err"
+            exit 1
         }
 
-        $rng.Dispose()
-        return $sb.ToString()
+        $createdSecrets[$name] = $value
+        Write-Host "Secret '$name' created in Swarm" -ForegroundColor Green
+    } else {
+        Write-Host "Secret '$name' already exists, skipping creation" -ForegroundColor Gray
     }
-
-    $secretValue = New-RandomString -Length 48
-    $secretValue | docker secret create $SecretName -
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "Failed to create Docker secret '$SecretName'"
-        exit 1
-    }
-
-    Write-Host "Secret '$SecretName' created." -ForegroundColor Green
-}
-else {
-    Write-Host "Secret '$SecretName' already exists." -ForegroundColor Gray
 }
 
-# ------------------------------------------------------------
-# Pull images (re-pull unless -NoPull)
-# ------------------------------------------------------------
+# ---- Debug output for secrets ----
+if ($Debug -and $createdSecrets.Count -gt 0) {
+    Write-Warning "DEBUG MODE: Printing secret values to console (do NOT use in production!)"
+    foreach ($kvp in $createdSecrets.GetEnumerator()) {
+        Write-Host "$($kvp.Key) = $($kvp.Value)"
+    }
+}
 
+# ---- Pull images unless -NoPull is passed ----
+$ComposeFile = "docker-compose.yml"
 if (-not $NoPull) {
-    # Pull/update all unique images used in the Compose stack
     Write-Host "Pulling/updating all unique images from registry..." -ForegroundColor Yellow
 
-    try {
-        $configJson = docker compose -f $ComposeFile config --format json | ConvertFrom-Json
-    } catch {
-        Write-Error "Failed to parse docker compose config as JSON. Ensure your Docker Compose is v2.17+."
-        exit 1
-    }
+    $config = docker compose -f $ComposeFile config
+    $images = ($config | Select-String -Pattern "image: " | ForEach-Object { $_.Line.Split(" ")[1] }) | Sort-Object -Unique
 
-    $images = $configJson.services | ForEach-Object { $_.Value.image } | Sort-Object -Unique
-
-    foreach ($img in $images) {
-        Write-Host "Pulling $img..." -ForegroundColor Gray
-        docker pull $img
+    foreach ($image in $images) {
+        Write-Host "Pulling image: $image"
+        docker pull $image
         if ($LASTEXITCODE -ne 0) {
-            Write-Error "Failed to pull image: $img"
+            Write-Error "Failed to pull image $image"
             exit 1
         }
     }
 
+    $resolveFlag = "always"
 } else {
-    Write-Host "-NoPull passed → using local images (missing images will be pulled automatically by stack deploy)" -ForegroundColor Cyan
+    Write-Host "Skipping image pull (-NoPull passed)" -ForegroundColor Yellow
+    $resolveFlag = "never"
 }
 
-# ------------------------------------------------------------
-# Deploy stack
-# ------------------------------------------------------------
-
-# Determine image resolution behavior
-$imageResolution = if ($NoPull) { "never" } else { "always" }
-
-Write-Host "Deploying stack '$StackName' with image resolution: $imageResolution" -ForegroundColor Cyan
-
-docker stack deploy `
-    --compose-file $ComposeFile `
-    --resolve-image $imageResolution `
-    --detach=true `
-    $StackName
-
+# ---- Deploy stack ----
+$StackName = "nextcloud"
+Write-Host "Deploying Nextcloud stack '$StackName'..." -ForegroundColor Cyan
+docker stack deploy --compose-file $ComposeFile --resolve-image $resolveFlag --detach=true $StackName
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "Stack deployment failed"
+    Write-Error "Stack deploy failed"
     exit 1
 }
 
 Write-Host "Nextcloud stack deployed successfully." -ForegroundColor Green
 
-# ------------------------------------------------------------
-# Optional log follow
-# ------------------------------------------------------------
-
-if ($Follow) {
-    Write-Host "Following app service logs (Ctrl+C to stop)..." -ForegroundColor Cyan
-    docker service logs "${StackName}_app" -f
+# ---- Follow app logs if requested ----
+if ($follow) {
+    Write-Host "Following app logs (Ctrl+C to stop)..." -ForegroundColor Cyan
+    docker service logs $StackName"_app" -f
 }

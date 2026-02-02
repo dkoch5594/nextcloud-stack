@@ -10,15 +10,15 @@ services:
     volumes:
       - db:/var/lib/mysql
     environment:
-      - MYSQL_ROOT_PASSWORD_FILE=/run/secrets/mysql_root_password
+      - MYSQL_ROOT_PASSWORD_FILE=/run/secrets/nextcloud_mysql_root_password
       - MARIADB_AUTO_UPGRADE=1
     env_file:
       - ./db/db_access.env
     secrets:
-      - mysql_root_password
-      - mysql_user
-      - mysql_password
-      - mysql_database
+      - nextcloud_mysql_root_password
+      - nextcloud_mysql_user
+      - nextcloud_mysql_password
+      - nextcloud_mysql_database
     networks:
       - backend
   
@@ -45,12 +45,12 @@ services:
       - ./app/app.env
       - ./db/db_access.env
     secrets:
-      - mysql_user
-      - mysql_password
-      - mysql_database
+      - nextcloud_mysql_user
+      - nextcloud_mysql_password
+      - nextcloud_mysql_database
       - nextcloud_admin_user
       - nextcloud_admin_password
-      - system_secret
+      - nextcloud_system_secret
     depends_on:
       - db
       - redis
@@ -97,20 +97,20 @@ volumes:
   html:
 
 secrets:
-  mysql_root_password:
-    file: ./secrets/mysql_root_password.txt
-  mysql_user:
-    file: ./secrets/mysql_user.txt
-  mysql_password:
-    file: ./secrets/mysql_password.txt
-  mysql_database:
-    file: ./secrets/mysql_database.txt
+  nextcloud_mysql_root_password:
+    external: true
+  nextcloud_mysql_user:
+    external: true
+  nextcloud_mysql_password:
+    external: true
+  nextcloud_mysql_database:
+    external: true
   nextcloud_admin_user:
-    file: ./secrets/nextcloud_admin_user.txt
+    external: true
   nextcloud_admin_password:
-    file: ./secrets/nextcloud_admin_password.txt
-  system_secret:
-    file: ./secrets/system_secret.txt
+    external: true
+  nextcloud_system_secret:
+    external: true
   
 networks:
   frontend:
