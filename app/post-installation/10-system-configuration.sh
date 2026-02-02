@@ -11,7 +11,7 @@ alias echo="echo [$(basename -s .sh $0)] "
 echo Applying system secret
 # by default, occ will echo the key:value set, which exposes the secret,
 #  so redirect everything to /dev/null...
-php occ config:system:set secret --value=$(cat /run/secrets/system_secret) &> /dev/null
+php occ config:system:set secret --value=$(cat /run/secrets/nextcloud_system_secret) &> /dev/null
 # and do our own confirmation
 echo Successfully applied system secret
 
