@@ -26,7 +26,7 @@ It is intended for use in a Docker Swarm stack deployment.
 ### Build the image
 
 ```bash
-docker build -t your-dockerhub-username/nextcloud-app:latest ./app
+docker build -t your-dockerhub-username/nextcloud-app:latest .
 ```
 
 ## Entrypoint Behavior
