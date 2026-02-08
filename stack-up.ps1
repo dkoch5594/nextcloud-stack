@@ -49,9 +49,7 @@ $secretsToCreate = @(
     @{ Name = "nextcloud_mysql_user";           Length = 10;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
     @{ Name = "nextcloud_mysql_password";       Length = 20; CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
     @{ Name = "nextcloud_mysql_database";       Length = 10;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
-    # ^^^ clear ^^^
     @{ Name = "nextcloud_admin_user";           Length = 10;  CharSet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.@-' },
-    # vvv clear vvv
     @{ Name = "nextcloud_admin_password";       Length = 20;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
     @{ Name = "nextcloud_system_secret";        Length = 48;  CharSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' }
 )
