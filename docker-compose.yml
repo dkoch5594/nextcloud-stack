@@ -24,12 +24,8 @@ services:
       - backend
   
   app:
-    image: nextcloud:32.0.3-fpm-alpine
-    entrypoint: ["/custom-entrypoint.sh"]
-    command: ["php-fpm"]
+    image: dmkoch3/nextcloud-app:32.0.3
     volumes:
-      - ./app/entrypoint.sh:/custom-entrypoint.sh:ro
-      - ./app/post-installation:/docker-entrypoint-hooks.d/post-installation:ro
       - data:/data
       - html:/var/www/html
     configs:
@@ -79,7 +75,7 @@ services:
       - frontend
   
   cron:
-    image: nextcloud:32.0.3-fpm-alpine
+    image: dmkoch3/nextcloud-app:32.0.3
     entrypoint: [ "/usr/sbin/crond", "-f", "-l", "2" ]
     volumes:
       - html:/var/www/html
