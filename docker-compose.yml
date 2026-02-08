@@ -1,7 +1,8 @@
 # last updated: 2026-01-31
 #  https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html#server
 # GOALS
-#  - adopt swarm configs/secrets as relevant
+#  - build app (immutable hook/entrypoint scripts)
+#  - set env file templates
 #  - adopt S3 primary storage?
 
 services:
@@ -29,10 +30,13 @@ services:
     volumes:
       - ./app/entrypoint.sh:/custom-entrypoint.sh:ro
       - ./app/post-installation:/docker-entrypoint-hooks.d/post-installation:ro
-      - ./app/php-fpm.conf:/usr/local/etc/php-fpm.d/nextcloud.conf:ro
-      - ./app/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
       - data:/data
       - html:/var/www/html
+    configs:
+      - source: php_fpm
+        target: /usr/local/etc/php-fpm.d/nextcloud.conf
+      - source: php_opcache
+        target: /usr/local/etc/php/conf.d/opcache.ini
     environment:
       # more NC ENV Vars: 
       #  https://github.com/nextcloud/docker/tree/master?tab=readme-ov-file#auto-configuration-via-environment-variables
@@ -64,7 +68,9 @@ services:
       - 80:80
     volumes:
       - html:/var/www/html:ro
-      - ./web/nginx.conf:/etc/nginx/nginx.conf
+    configs:
+      - source: nginx_conf
+        target: /etc/nginx/nginx.conf
     environment:
       - NEXTCLOUD_DATA_DIR=/data
     depends_on:
@@ -78,7 +84,9 @@ services:
     volumes:
       - html:/var/www/html
       - data:/data
-      - ./cron/crontab:/etc/crontabs/www-data:ro
+    configs:
+      - source: cron_crontab
+        target: /etc/crontabs/www-data:ro
     depends_on:
       - db
       - redis
@@ -90,11 +98,20 @@ services:
     networks:
       - backend
 
-
 volumes:
   db:
   data:
   html:
+
+configs:
+  php_fpm:
+    file: ./app/php-fpm.conf
+  php_opcache:
+    file: ./app/opcache.ini
+  nginx_conf:
+    file: ./web/nginx.conf
+  cron_crontab:
+    file: ./cron/crontab
 
 secrets:
   nextcloud_mysql_root_password:
