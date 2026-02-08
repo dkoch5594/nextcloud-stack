@@ -1,9 +1,12 @@
 #!/bin/sh
 set -e
 
-echo "Fixing permissions on /data..."
-chown -R www-data:www-data /data
-chmod 770 /data
+# Determine data directory
+DATA_DIR=${NEXTCLOUD_DATA_DIR:-/data}
+
+echo "Fixing permissions on $DATA_DIR..."
+chown -R www-data:www-data "$DATA_DIR"
+chmod 770 "$DATA_DIR"
 
 # IMPORTANT:
 # If no args were passed, forward the default CMD
